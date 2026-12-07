@@ -65,11 +65,11 @@ Where you provide your `AWS Access Key ID`, `AWS Secret Access Key` and the `Def
 #### b. Create an EKS cluster (20 min)
 
 ```bash
-eksctl create cluster <CLUSTER_NAME> --version 1.34 --nodes 3 --alb-ingress-access
+eksctl create cluster <CLUSTER_NAME> --version 1.35 --nodes 3 --alb-ingress-access
 ```
 
 > [!NOTE]
-> The tutorial has been tested with the Kubernetes version 1.34. Check the supported kubernetes version in the [Detailed System Requirements](https://www.ibm.com/software/reports/compatibility/clarity/product.html?id=C88B83D2853E4A628442E38C1194FF8F) page.
+> The tutorial has been tested with the Kubernetes version 1.35. Check the supported kubernetes version in the [Detailed System Requirements](https://www.ibm.com/software/reports/compatibility/clarity/product.html?id=C88B83D2853E4A628442E38C1194FF8F) page.
 
 > [!TIP]
 > As an alternative to the ALB Ingress approach, you can use the AWS Load Balancer Controller with Gateway API for more advanced routing capabilities. See the [Deploying IBM Operational Decision Manager with AWS Load Balancer Controller supporting Gateway API on Amazon EKS](README-GATEWAY-API.md) guide.
@@ -426,23 +426,29 @@ curl -X POST "https://swc.saas.ibm.com/metering/api/v2/metrics" \
 
 For complete instructions, see [Uploading usage metrics to IBM Software Central](https://www.ibm.com/docs/en/odm/9.6.0?topic=metrics-uploading-usage-software-central).
 
-#### 7.1.2. [Optional] Access IBM License Service page
+#### 7.1.2. [Optional] Access UMS Data and Serviceability page
 
 > [!NOTE]
-> The Ingress must be created as described in [Expose the IBM Usage Metering service and Licensing service using an ingress](#71121-expose-the-ibm-usage-metering-service-and-licensing-service-using-an-ingress).
+> The Ingresses must be created as described in [Expose the IBM Usage Metering service and Licensing service using an ingress](#71121-expose-the-ibm-usage-metering-service-and-licensing-service-using-an-ingress).
 
-If you want to view the product licensing status, you can retrieve its URL with this command:
+To view the UMS Data page and the UMS Serviceability page, run:
+
+```bash
+# Print the URL to open in a browser
+echo https://${UMS_URL}/status?token=${UMS_TOKEN}
+```
+
+Open this URL in a browser: `https://${UMS_URL}/status?token=${UMS_TOKEN}`.
+
+- **UMS Data tab**: It displays the condition `Namespace Scope is enabled. Current cluster configuration restricts License Service to query pods that are only in these namespaces: default`. It also displays the contractual metrics of the product, such as PVU or VPC, for each Decision component.
+- **UMS Serviceability tab**: It displays the details of the last five adoption payloads, the number of exports to IBM Software Central, and other information.
+
+On the other hand, you can also retrieve the licensing snapshot by running:
 
 ```bash
 export LICENSING_URL=$(kubectl get ingress ibm-licensing-svc-ingress -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-export TOKEN=$(kubectl get secret ibm-usage-metering-upload-token -o jsonpath='{.data.token}' | base64 -d)
-echo https://${LICENSING_URL}/status?token=${TOKEN}
-```
 
-You can access the `https://${LICENSING_URL}/status?token=${TOKEN}` URL to view the licensing usage or retrieve the licensing snapshot report `.zip` file by running:
-
-```bash
-curl -k "https://${LICENSING_URL}/snapshot?token=${TOKEN}" --output ils_snapshot_report.zip
+curl -k "https://${LICENSING_URL}/snapshot?token=${UMS_TOKEN}" --output ils_snapshot_report.zip
 ```
 
 #### 7.1.3. Additional resources
