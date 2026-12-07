@@ -1,5 +1,11 @@
 # Using sticky session for Decision Center connection
 
+> [!WARNING]
+> **Deprecated.** This documentation relies on the NGINX Ingress Controller, which is deprecated. Use the Kubernetes **Gateway API** instead. The Gateway descriptors of each platform already configure the session affinity of Decision Center:
+> - [Amazon EKS](../../platform/eks/README-GATEWAY-API.md): `stickiness.*` attributes of the Decision Center `TargetGroupConfiguration` in [odm-gateway-api.yaml](../../platform/eks/odm-gateway-api.yaml)
+> - [Azure AKS](../../platform/azure/README-GATEWAY.md): cookie-based `RoutePolicy` in [odm-gateway.yaml](../../platform/azure/odm-gateway.yaml)
+> - [Google GKE](../../platform/gcloud/README_GATEWAY.md): `GCPBackendPolicy` with `GENERATED_COOKIE` session affinity in [odm-gateway.yaml](../../platform/gcloud/odm-gateway.yaml)
+
 The aim of this complementary documentation is to explain how to enable sticky session for Decision Center connection, using NGINX ingress.
 
 Sticky sessions or session affinity, is a feature that allows you to keep a session alive for a certain period of time. In a Kubernetes cluster, if sticky session is enabled, all the traffic from a client to an application will be redirected to the same pod, even with multiple replicas.

@@ -18,7 +18,7 @@ For additional information regarding the implement in Liberty, please refer to t
         - [Check that you can access the ODM chart](#check-that-you-can-access-the-odm-chart)
         - [Run the helm install command](#run-the-helm-install-command)
             - [a. Installation on OpenShift using Routes](#a-installation-on-openshift-using-routes)
-            - [b. Installation using Ingress](#b-installation-using-ingress)
+            - [b. Installation using Gateway API](#b-installation-using-gateway-api)
     - [Complete post-deployment tasks](#complete-post-deployment-tasks)
         - [Register the ODM redirect URLs](#register-the-odm-redirect-urls)
         - [Access the ODM services](#access-the-odm-services)
@@ -256,26 +256,53 @@ You can now install the product. We will use the PostgreSQL internal database an
 > helm search repo ibm-helm/ibm-odm-prod -l
 > ```
 
-#### b. Installation using Ingress
+#### b. Installation using Gateway API
 
-  Refer to the following documentation to install an NGINX Ingress Controller on:
-  - [Google Kubernetes Engine](../../platform/gcloud/README_NGINX.md)
+  The NGINX Ingress Controller is deprecated. ODM is exposed with the Kubernetes **Gateway API** instead. The Gateway, the HTTPRoutes and the associated policies for the Decision components are created separately from the [odm-gateway.yaml](../../platform/azure/odm-gateway.yaml) descriptor.
 
-  When the NGINX Ingress Controller is ready, get the [entraid-pkjwt-nginx-values.yaml](./entraid-pkjwt-nginx-values.yaml) file and run the command:
+  The following steps use **Application Gateway for Containers (AGC)** on Azure AKS. For other platforms, refer to the [Amazon EKS](../../platform/eks/README-GATEWAY-API.md) or [Google Kubernetes Engine](../../platform/gcloud/README_GATEWAY.md) documentation.
 
-  ```
-  helm install my-odm-release ibm-helm/ibm-odm-prod -f entraid-pkjwt-nginx-values.yaml
-  ```
+  1. Prepare the AKS cluster and the Application Gateway for Containers.
 
-> **Note**
-> By default, NGINX does not enable sticky session. If you want to use sticky session to connect to DC, refer to [Using sticky session for Decision Center connection](../../contrib/sticky-session/README.md)
+     Follow the steps of [Create an AKS cluster and Application Gateway for Containers (AGC)](../../platform/azure/README-GATEWAY.md#create-an-aks-cluster-and-application-gateway-for-containers-agc) to get an AKS cluster with the ALB Controller. Then create the TLS secret used by the Gateway listener as explained in [Generate a self-signed certificate](../../platform/azure/README-GATEWAY.md#23-optional-generate-a-self-signed-certificate) and [Create a Kubernetes secret containing the key and certificate](../../platform/azure/README-GATEWAY.md#24-create-a-kubernetes-secret-containing-the-key-and-certificate-to-use-to-secure-the-communication-tls).
+
+  2. Set the environment variables.
+
+     ```shell
+     export HELM_RELEASE="my-odm-release"
+     export DOMAIN="mynicecompany.com"
+     export TLS_SECRET="mynicecompanytlssecret"
+     export CLUSTER_NAME=<cluster>           # Your AKS cluster name
+     export RESOURCE_GROUP=<resourcegroup>   # Your Azure resource group
+     export NAMESPACE="default"              # Namespace where ODM is installed
+     ```
+
+     > [!IMPORTANT]
+     > The `ibm-entitlement-key`, `myodmcompany` and `azuread-auth-secret` secrets created earlier must exist in `${NAMESPACE}`.
+
+  3. Get the [entraid-pkjwt-gateway-values.yaml](./entraid-pkjwt-gateway-values.yaml) file and run the command:
+
+     ```shell
+     envsubst < entraid-pkjwt-gateway-values.yaml | helm install ${HELM_RELEASE} ibm-helm/ibm-odm-prod -f - -n ${NAMESPACE}
+     ```
+
+  4. Expose ODM with the Gateway API. From the `platform/azure` directory of this repository, run:
+
+     ```shell
+     cd ../../platform/azure
+     source get_alb_subnet_id.sh   # sets ALB_SUBNET_ID
+     envsubst < odm-gateway.yaml | kubectl apply -f -
+     kubectl wait --for=condition=Programmed gateway/${HELM_RELEASE}-odm-gateway -n ${NAMESPACE} --timeout=5m
+     ```
+
+     The [odm-gateway.yaml](../../platform/azure/odm-gateway.yaml) descriptor also configures the session affinity of Decision Center (cookie-based `RoutePolicy`), so you do not need the NGINX sticky session configuration anymore.
 
 > **Note**
 > This command installs the **latest available version** of the chart.
 > If you want to install a **specific version**, add the `--version` option:
 >
 > ```bash
-> helm install my-odm-release ibm-helm/ibm-odm-prod --version <version> -f entraid-pkjwt-nginx-values.yaml
+> envsubst < entraid-pkjwt-gateway-values.yaml | helm install ${HELM_RELEASE} ibm-helm/ibm-odm-prod --version <version> -f - -n ${NAMESPACE}
 > ```
 >
 > You can list all available versions using:
@@ -306,18 +333,21 @@ You can now install the product. We will use the PostgreSQL internal database an
     my-odm-release-odm-ds-runtime-route   <DS_RUNTIME_HOST>
     ```
 
-    Using an Ingress, the endpoint is the address of the ODM ingress and is the same for all components. You can get it with:
+    Using the Gateway API, the endpoint is the host name (`<DOMAIN>`) declared in the HTTPRoutes and is the same for all components. The Gateway address (the external IP address or FQDN to which `<DOMAIN>` must resolve) is given by:
 
     ```shell
-    kubectl get ingress my-odm-release-odm-ingress
+    kubectl get gateway ${HELM_RELEASE}-odm-gateway -n ${NAMESPACE}
     ```
 
-   You get the following ingress address:
+    You get the following Gateway:
 
     ```
-    NAME                       CLASS    HOSTS   ADDRESS          PORTS   AGE
-    my-odm-release-odm-ingress <none>   *       <INGRESS_ADDRESS>   80      14d
+    NAME                         CLASS                ADDRESS                               PROGRAMMED   AGE
+    my-odm-release-odm-gateway   azure-alb-external   <GATEWAY_FQDN>                        True         10m
     ```
+
+    > [!NOTE]
+    > For a quick test with a self-signed certificate, add the Gateway external IP address to your `/etc/hosts` file (`<EXTERNAL_IP> <DOMAIN>`). In a production environment, create a DNS record for `<DOMAIN>` that points to the Gateway address.
 
 3. Register the redirect URIs into your Microsoft Entra ID application.
 
@@ -329,11 +359,11 @@ You can now install the product. We will use the PostgreSQL internal database an
       - Decision Server Console redirect URI:  `https://<DS_CONSOLE_HOST>/res/openid/redirect/odm`
       - Decision Server Runtime redirect URI:  `https://<DS_RUNTIME_HOST>/DecisionService/openid/redirect/odm`
 
-      Using Ingress:
-      - Decision Center redirect URI:  `https://<INGRESS_ADDRESS>/decisioncenter/openid/redirect/odm`
-      - Decision Runner redirect URI:  `https://<INGRESS_ADDRESS>/DecisionRunner/openid/redirect/odm`
-      - Decision Server Console redirect URI:  `https://<INGRESS_ADDRESS>/res/openid/redirect/odm`
-      - Decision Server Runtime redirect URI:  `https://<INGRESS_ADDRESS>/DecisionService/openid/redirect/odm`
+      Using Gateway API (`<DOMAIN>` is the host name of the Gateway, e.g. `mynicecompany.com`):
+      - Decision Center redirect URI:  `https://<DOMAIN>/decisioncenter/openid/redirect/odm`
+      - Decision Runner redirect URI:  `https://<DOMAIN>/DecisionRunner/openid/redirect/odm`
+      - Decision Server Console redirect URI:  `https://<DOMAIN>/res/openid/redirect/odm`
+      - Decision Server Runtime redirect URI:  `https://<DOMAIN>/DecisionService/openid/redirect/odm`
 
    From the Azure console, in **Microsoft Entra Id** / **Manage** / **App Registrations** / **ODM Application**:
 
@@ -476,11 +506,11 @@ Using Routes:
     DC_OPENID_POST_LOGOUT_REDIRECT_URI=https://<DC_HOST>/decisioncenter/t/home
     DS_OPENID_POST_LOGOUT_REDIRECT_URI=https://<DSC_HOST>/res/home.jsp
 
-Using Ingress:
+Using Gateway API:
 
     OPENID_LOGOUT_TOKEN_PARAM=id_token_hint
-    DC_OPENID_POST_LOGOUT_REDIRECT_URI=https://<INGRESS_ADDRESS>/decisioncenter/t/home
-    DS_OPENID_POST_LOGOUT_REDIRECT_URI=https://<INGRESS_ADDRESS>/res/home.jsp
+    DC_OPENID_POST_LOGOUT_REDIRECT_URI=https://<DOMAIN>/decisioncenter/t/home
+    DS_OPENID_POST_LOGOUT_REDIRECT_URI=https://<DOMAIN>/res/home.jsp
 
 Delete the azuread-auth-secret secret and recreate it as explained [Create secrets to configure ODM with Microsoft Entra ID](#create-secrets-to-configure-odm-with-microsoft-entra-id).
 

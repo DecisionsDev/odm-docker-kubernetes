@@ -22,7 +22,7 @@
         - [Check that you can access the ODM chart](#2-check-that-you-can-access-the-odm-chart)
         - [Run the `helm install` command](#3-run-the-helm-install-command)
             - [a. Installation on OpenShift using Routes](#a-installation-on-openshift-using-routes)
-            - [b. Installation using Ingress](#b-installation-using-ingress)
+            - [b. Installation using Gateway API](#b-installation-using-gateway-api)
     - [Complete post-deployment tasks](#complete-post-deployment-tasks)
         - [Register the ODM redirect URL](#register-the-odm-redirect-url)
         - [Access the ODM services](#access-the-odm-services)
@@ -464,7 +464,7 @@ You can now install the product. We will use the PostgreSQL internal database an
 > If you want to install a **specific version**, add the `--version` option:
 >
 > ```bash
-> helm install my-odm-release ibm-helm/ibm-odm-prod --version <version> -f keycloak-nginx-values.yaml
+> helm install my-odm-release ibm-helm/ibm-odm-prod --version <version> -f <values-file>
 > ```
 >
 > You can list all available versions using:
@@ -481,16 +481,44 @@ You can now install the product. We will use the PostgreSQL internal database an
   helm install my-odm-release ibm-helm/ibm-odm-prod -f keycloak-values.yaml
   ```
 
-#### b. Installation using Ingress
+#### b. Installation using Gateway API
 
-  Refer to the following documentation to install an NGINX Ingress Controller on:
-  - [Google Kubernetes Engine](../../platform/gcloud/README_NGINX.md)
+  The NGINX Ingress Controller is deprecated. ODM is exposed with the Kubernetes **Gateway API** instead. The Gateway and the HTTPRoute are created separately after the installation.
 
-  When the NGINX Ingress Controller is ready, you can install the ODM release using [keycloak-nginx-values.yaml](keycloak-nginx-values.yaml). Take note of the `service.ingress.annotations` values that have been defined in this file.
+  The following steps use **Amazon EKS** with the AWS Load Balancer Controller.
 
-  ```shell
-  helm install my-odm-release ibm-helm/ibm-odm-prod -f keycloak-nginx-values.yaml
-  ```
+  > [!NOTE]
+  > - If you run on Azure AKS or Google GKE, follow your platform's Gateway documentation:
+  >   - [Azure AKS](../../platform/azure/README-GATEWAY.md) or 
+  >   - [Google GKE](../../platform/gcloud/README_GATEWAY.md)
+  > 
+  > - Use your own Gateway address wherever `<GATEWAY_ADDRESS>` is mentioned in this document.
+
+  1. Prepare the EKS cluster.
+
+     Follow the [Prerequisites of the EKS Gateway API documentation](../../platform/eks/README-GATEWAY-API.md#1-prerequisites) to create an EKS cluster and to install the Gateway API CRDs and the AWS Load Balancer Controller.
+
+  2. Install the ODM release using [keycloak-gateway-values.yaml](keycloak-gateway-values.yaml):
+
+     ```shell
+     helm install mycompany ibm-helm/ibm-odm-prod -f keycloak-gateway-values.yaml
+     ```
+
+     > [!NOTE]
+     > The [odm-gateway-api.yaml](../../platform/eks/odm-gateway-api.yaml) file assumes that the ODM release name is `mycompany`. If you use a different release name, update the service names in that file as explained in [Install an ODM release with Gateway API](../../platform/eks/README-GATEWAY-API.md#2-install-an-odm-release-with-gateway-api).
+
+  3. Create the Gateway.
+
+     Edit the [odm-gateway-api.yaml](../../platform/eks/odm-gateway-api.yaml) file and replace `<AWS-AccountId>` in the `defaultCertificate` parameter of the `LoadBalancerConfiguration` with the ARN of your digital certificate. Then run:
+
+     ```shell
+     kubectl apply -f ../../platform/eks/odm-gateway-api.yaml
+     kubectl wait --for=condition=Programmed gateway/odm-gateway --timeout=5m
+     export GATEWAY_ADDRESS=$(kubectl get gateway odm-gateway -o jsonpath='{.status.addresses[*].value}')
+     echo ${GATEWAY_ADDRESS}
+     ```
+
+     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so you do not need the NGINX `affinity: cookie` annotation anymore.
 
 ## Complete post-deployment tasks
 
@@ -513,16 +541,16 @@ You can now install the product. We will use the PostgreSQL internal database an
     my-odm-release-odm-ds-runtime-route   <DS_RUNTIME_HOST>
     ```
 
-    Using an Ingress, the endpoint is the address of the ODM ingress and is the same for all components. You can get it with:
+    Using the Gateway API, the endpoint is the address of the ODM Gateway and is the same for all components. You can get it with:
 
     ```shell
-    kubectl get ingress my-odm-release-odm-ingress
+    kubectl get gateway odm-gateway
     ```
 
-   You get the following ingress address:
+    You get the following Gateway address:
     ```
-    NAME                       CLASS    HOSTS   ADDRESS          PORTS   AGE
-    my-odm-release-odm-ingress <none>   *       <INGRESS_ADDRESS>   80    1d
+    NAME          CLASS                   ADDRESS               PROGRAMMED   AGE
+    odm-gateway   odm-alb-gateway-class   <GATEWAY_ADDRESS>     True         10m
     ```
 
 2. Register the redirect URIs into your Keycloak application.
@@ -536,11 +564,11 @@ You can now install the product. We will use the PostgreSQL internal database an
       - Decision Server Runtime redirect URI:  `https://<DS_RUNTIME_HOST>/DecisionService/openid/redirect/odm`
       - Rule Designer redirect URI: `https://127.0.0.1:9081/oidcCallback`
 
-      Using Ingress:
-      - Decision Center redirect URI:  `https://<INGRESS_ADDRESS>/decisioncenter/openid/redirect/odm`
-      - Decision Runner redirect URI:  `https://<INGRESS_ADDRESS>/DecisionRunner/openid/redirect/odm`
-      - Decision Server Console redirect URI:  `https://<INGRESS_ADDRESS>/res/openid/redirect/odm`
-      - Decision Server Runtime redirect URI:  `https://<INGRESS_ADDRESS>/DecisionService/openid/redirect/odm`
+      Using Gateway API:
+      - Decision Center redirect URI:  `https://<GATEWAY_ADDRESS>/decisioncenter/openid/redirect/odm`
+      - Decision Runner redirect URI:  `https://<GATEWAY_ADDRESS>/DecisionRunner/openid/redirect/odm`
+      - Decision Server Console redirect URI:  `https://<GATEWAY_ADDRESS>/res/openid/redirect/odm`
+      - Decision Server Runtime redirect URI:  `https://<GATEWAY_ADDRESS>/DecisionService/openid/redirect/odm`
       - Rule Designer redirect URI: `https://127.0.0.1:9081/oidcCallback`
 
    From the Keycloak admin console, in **Manage** / **Clients**
@@ -552,6 +580,9 @@ You can now install the product. We will use the PostgreSQL internal database an
     - Click **Save** at the bottom of the page.
 
     ![Add URI](images/redirect_uris.png)
+
+    > [!NOTE]
+    > When using the Gateway API, the redirect URIs depend on the address of the Gateway (`<GATEWAY_ADDRESS>`), which only exists after the Gateway is programmed. Register the redirect URIs after you have created the Gateway. If you delete and recreate the Gateway, its address changes and you must update the **Valid redirect URIs** in Keycloak accordingly.
 
 
 ### Access the ODM services
