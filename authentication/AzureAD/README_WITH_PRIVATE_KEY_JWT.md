@@ -295,7 +295,7 @@ You can now install the product. We will use the PostgreSQL internal database an
      kubectl wait --for=condition=Programmed gateway/${HELM_RELEASE}-odm-gateway -n ${NAMESPACE} --timeout=5m
      ```
 
-     The [odm-gateway.yaml](../../platform/azure/odm-gateway.yaml) descriptor also configures the session affinity of Decision Center (cookie-based `RoutePolicy`), so you do not need the NGINX sticky session configuration anymore.
+     The [odm-gateway.yaml](../../platform/azure/odm-gateway.yaml) descriptor also configures the session affinity of Decision Center (cookie-based `RoutePolicy`), so no additional configuration is needed.
 
 > **Note**
 > This command installs the **latest available version** of the chart.

@@ -518,7 +518,7 @@ You can now install the product. We will use the PostgreSQL internal database an
      echo ${GATEWAY_ADDRESS}
      ```
 
-     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so you do not need the NGINX `affinity: cookie` annotation anymore.
+     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so no additional configuration is needed.
 
 ## Complete post-deployment tasks
 

@@ -561,7 +561,7 @@ In the **Container software library** tile, verify your entitlement on the **Vie
      echo ${GATEWAY_ADDRESS}
      ```
 
-     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so you do not need the NGINX `affinity: cookie` annotation anymore.
+     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so no additional configuration is needed.
 
 > **Note:**
 > This command installs the **latest available version** of the chart. If you want to install a **specific version**, add the `--version <CHART_VERSION>` option, eg. `--version 26.0.0`

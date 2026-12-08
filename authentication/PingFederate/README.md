@@ -323,7 +323,7 @@ You can now install the product. We will use the PostgreSQL internal database an
 
 #### b. Installation using Gateway API
 
-  The NGINX Ingress Controller is deprecated. ODM is exposed with the Kubernetes **Gateway API** instead. The ODM Helm chart does not create any Ingress resource: the Gateway and the HTTPRoute are created separately after the installation.
+  The NGINX Ingress Controller is deprecated. ODM is exposed with the Kubernetes **Gateway API** instead. The Gateway and the HTTPRoute are created separately after the installation.
 
   The following steps use **Amazon EKS** with the AWS Load Balancer Controller.
 
@@ -358,7 +358,7 @@ You can now install the product. We will use the PostgreSQL internal database an
      echo ${GATEWAY_ADDRESS}
      ```
 
-     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so you do not need the NGINX `affinity: cookie` annotation anymore.
+     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so no additional configuration is needed.
 
 ## Complete post-deployment tasks
 
