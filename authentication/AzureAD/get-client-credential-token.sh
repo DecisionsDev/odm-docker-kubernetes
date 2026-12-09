@@ -65,7 +65,7 @@ RESULT=$(curl --silent -X POST -H "Content-Type: application/x-www-form-urlencod
   "$AZUREAD_SERVER_URL/oauth2/v2.0/token")
 
 echo "============================================="
-echo "1. Open a browser at this URL: https://jwt.ms"
+echo "1. Open a JWT decoder tool of your choice (for example, jwt-cli)"
 echo "============================================="
 echo "2. Copy paste the access_token:"
 echo ${RESULT//\}} | sed "s/.*access_token\"://g" |tr -d \"

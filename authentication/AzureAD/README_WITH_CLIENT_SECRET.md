@@ -148,7 +148,7 @@ Where:
 - *TENANT_ID* and *CLIENT_ID* have been obtained from 'Retrieve Tenant and Client information' section.
 - *CLIENT_SECRET* is listed in your ODM Application, section **General** / **Client Credentials**
 
-You should get a token and by introspecting its value with [this online tool](https://jwt.ms) or with some [JWT cli](https://github.com/mike-engel/jwt-cli) you should get:
+You should get a token and by introspecting its value with a JWT decoder tool, such as [jwt-cli](https://github.com/mike-engel/jwt-cli), you should get:
 
 **Token header**
 ```json
@@ -192,7 +192,7 @@ Where:
 - *CLIENT_SECRET* is listed in your ODM Application, section **General** / **Client Credentials**
 - *USERNAME* and *PASSWORD* have been created from 'Create at least one user that belongs to this new group.' section.
 
-By introspecting the token value with this online tool [https://jwt.ms](https://jwt.ms), you should get:
+By introspecting the token value with a JWT decoder tool, such as [jwt-cli](https://github.com/mike-engel/jwt-cli), you should get:
 
 ```json
 {
