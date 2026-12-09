@@ -473,6 +473,9 @@ The `swc_payload.tar.gz` contains the following files:
 
 The `usage.json` file contains both adoption (`"metricType": "adoption"`) and contractual (`"metricType": "contract"`) metrics.
 
+> [!NOTE]
+> The metrics in `usage.json` might be incomplete when ODM has just been installed. Allow at least one day for a complete one-day record to be available, because UMS and ILS update their adoption and contractual metrics separately.
+
 To view the UMS Data page and the UMS Serviceability page, run:
 
 ```bash
