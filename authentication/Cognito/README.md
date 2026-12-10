@@ -24,7 +24,7 @@
         - [Check that you can access the ODM chart](#2-check-that-you-can-access-the-odm-chart)
         - [Run the helm install command](#3-run-the-helm-install-command)
             - [a. Installation on OpenShift using Routes](#a-installation-on-openshift-using-routes)
-            - [b. Installation using Ingress](#b-installation-using-ingress)
+            - [b. Installation using Gateway API](#b-installation-using-gateway-api)
     - [Complete post-deployment tasks](#complete-post-deployment-tasks)
         - [Register the ODM redirect URL](#register-the-odm-redirect-url)
         - [Access the ODM services](#access-the-odm-services)
@@ -523,18 +523,50 @@ In the **Container software library** tile, verify your entitlement on the **Vie
 > If you want to install a **specific version**, add the `--version <CHART_VERSION>` option, eg. `--version 26.0.0`
 >
 
-#### b. Installation using Ingress
+#### b. Installation using Gateway API
 
-  Refer to the following documentation to install an NGINX Ingress Controller on:
-  - [Microsoft Azure Kubernetes Service](../../platform/azure/README-NGINX.md)
-  - [Amazon Elastic Kubernetes Service](../../platform/eks/README-NGINX.md)
-  - [Google Kubernetes Engine](../../platform/gcloud/README_NGINX.md)
+  The NGINX Ingress Controller is deprecated. ODM is exposed with the Kubernetes **Gateway API** instead. The Gateway and the HTTPRoute are created separately after the installation.
 
-  When the NGINX Ingress Controller is ready, you can install the ODM release using [cognito-nginx-values.yaml](cognito-nginx-values.yaml) (See the `service.ingress.annotations`):
+  The following steps use **Amazon EKS** with the AWS Load Balancer Controller.
 
-  ```
-  helm install my-odm-release ibm-helm/ibm-odm-prod -f cognito-nginx-values.yaml
-  ```
+  > [!NOTE]
+  > - If you run on Azure AKS or Google GKE, follow your platform's Gateway documentation:
+  >   - [Azure AKS](../../platform/azure/README-GATEWAY.md) or 
+  >   - [Google GKE](../../platform/gcloud/README_GATEWAY.md)
+  > 
+  > - Use your own Gateway address wherever `<GATEWAY_ADDRESS>` is mentioned in this document.
+  
+
+  1. Prepare the EKS cluster.
+
+     Follow the [Prerequisites of the EKS Gateway API documentation](../../platform/eks/README-GATEWAY-API.md#1-prerequisites) to create an EKS cluster and to install the Gateway API CRDs and the AWS Load Balancer Controller.
+
+  2. Install the ODM release using [cognito-gateway-values.yaml](cognito-gateway-values.yaml):
+
+     ```shell
+     helm install mycompany ibm-helm/ibm-odm-prod -f cognito-gateway-values.yaml
+     ```
+
+     > [!NOTE]
+     > The [odm-gateway-api.yaml](../../platform/eks/odm-gateway-api.yaml) file assumes that the ODM release name is `mycompany`. If you use a different release name, update the service names in that file as explained in [Install an ODM release with Gateway API](../../platform/eks/README-GATEWAY-API.md#2-install-an-odm-release-with-gateway-api).
+
+  3. Create the Gateway.
+
+     Edit the [odm-gateway-api.yaml](../../platform/eks/odm-gateway-api.yaml) file and replace `<AWS-AccountId>` in the `defaultCertificate` parameter of the `LoadBalancerConfiguration` with the ARN of your digital certificate. Then run:
+
+     ```shell
+     kubectl apply -f ../../platform/eks/odm-gateway-api.yaml
+     kubectl wait --for=condition=Programmed gateway/odm-gateway --timeout=5m
+     export GATEWAY_ADDRESS=$(kubectl get gateway odm-gateway -o jsonpath='{.status.addresses[*].value}')
+     echo ${GATEWAY_ADDRESS}
+     ```
+
+     The `odm-gateway-api.yaml` file also configures the session affinity of Decision Center (`stickiness.*` attributes of its `TargetGroupConfiguration`), so no additional configuration is needed.
+
+> **Note:**
+> This command installs the **latest available version** of the chart. If you want to install a **specific version**, add the `--version <CHART_VERSION>` option, eg. `--version 26.0.0`
+>
+> You can list all available versions using `helm search repo ibm-helm/ibm-odm-prod -l`.
 
 ## Complete post-deployment tasks
 
@@ -552,16 +584,16 @@ In the **Container software library** tile, verify your entitlement on the **Vie
     my-odm-release-odm-ds-runtime-route   <DS_RUNTIME_HOST>
     ```
 
-  - When using an Ingress, the endpoint is the address of the ODM ingress and is the same for all components. You can get it with:
+  - When using the Gateway API, the endpoint is the address of the ODM Gateway and is the same for all components. You can get it with:
 
     ```
-    kubectl get ingress my-odm-release-odm-ingress
+    kubectl get gateway odm-gateway
     ```
 
-    You get the following ingress address:
+    You get the following Gateway address:
     ```
-    NAME                       CLASS    HOSTS   ADDRESS          PORTS   AGE
-    my-odm-release-odm-ingress <none>   *       <INGRESS_ADDRESS>   80      14d
+    NAME          CLASS                   ADDRESS               PROGRAMMED   AGE
+    odm-gateway   odm-alb-gateway-class   <GATEWAY_ADDRESS>     True         10m
     ```
 
 ### Register the ODM redirect URL
@@ -577,11 +609,11 @@ Register the redirect URIs into your Cognito App Client.
       - Decision Server runtime redirect URI:  `https://<DSR_HOST>/DecisionService/openid/redirect/odm`
       - Rule Designer redirect URI: `https://127.0.0.1:9081/oidcCallback`
 
-    - Using Ingress:
-      - Decision Center redirect URI:  `https://<INGRESS_ADDRESS>/decisioncenter/openid/redirect/odm`
-      - Decision Runner redirect URI:  `https://<INGRESS_ADDRESS>/DecisionRunner/openid/redirect/odm`
-      - Decision Server Console redirect URI:  `https://<INGRESS_ADDRESS>/res/openid/redirect/odm`
-      - Decision Server Runtime redirect URI:  `https://<INGRESS_ADDRESS>/DecisionService/openid/redirect/odm`
+    - Using Gateway API:
+      - Decision Center redirect URI:  `https://<GATEWAY_ADDRESS>/decisioncenter/openid/redirect/odm`
+      - Decision Runner redirect URI:  `https://<GATEWAY_ADDRESS>/DecisionRunner/openid/redirect/odm`
+      - Decision Server Console redirect URI:  `https://<GATEWAY_ADDRESS>/res/openid/redirect/odm`
+      - Decision Server Runtime redirect URI:  `https://<GATEWAY_ADDRESS>/DecisionService/openid/redirect/odm`
       - Rule Designer redirect URI: `https://127.0.0.1:9081/oidcCallback`
 
   - From the Cognito admin console, in **odmuserpool** / **App clients** / **odm** 
@@ -593,6 +625,8 @@ Register the redirect URIs into your Cognito App Client.
 > [!WARNING]
 > Do not forget to replace <DC_HOST> with your actual host name
 
+> [!NOTE]
+> When using the Gateway API, the callback URLs depend on the address of the Gateway (`<GATEWAY_ADDRESS>`), which only exists after the Gateway is programmed. Register the redirect URIs after you have created the Gateway. If you delete and recreate the Gateway, its address changes and you must update the **Allowed callback URLs** in Cognito accordingly.
 
 ### Set up Rule Designer
 

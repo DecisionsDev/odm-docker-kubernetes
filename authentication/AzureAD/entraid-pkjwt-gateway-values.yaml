@@ -3,6 +3,7 @@ oidc:
   disableLoginPanel: true
 customization:
   authSecretRef: azuread-auth-secret
+  securitySecretRef: ${TLS_SECRET}
   privateCertificateList:
   - myodmcompany
 image:
@@ -14,8 +15,3 @@ internalDatabase:
     enabled: false
 #  populateSampleData: true
 license: true
-service:
-  ingress:
-    annotations:
-    - "kubernetes.io/ingress.class: nginx"
-    - "nginx.ingress.kubernetes.io/backend-protocol: HTTPS"
